@@ -5,6 +5,7 @@ import { stageLabel } from './stages.ts';
 import { isAssistantRole, matchInterval } from './scheduling.ts';
 import { competitionEvents, getMatchEvent } from './competitions.ts';
 import { officialDuty, officialFraction, officialAllocationFraction } from './workload.ts';
+import { levelForSeason } from './levels.ts';
 
 export const CURRENT_SEASON = '2026–27';
 export const HISTORY_SEASON = '2025–26';
@@ -104,14 +105,14 @@ export function getChannelSummary(referee: Referee, channel: Channel, matches: M
   const completed = getRefereeMatches(referee.id, matches).filter((match) => match.status !== 'cancelled' && match.channel === channel && getMatchEvent(match));
   const contributions = completed.flatMap((match) => match.officials
     .filter((official) => official.refereeId === referee.id && effectiveMatchStatus(officialDuty(match, official)) === 'completed')
-    .map((official) => { const duty = officialDuty(match, official); return { match: duty, official, ...calculateOfficial(duty, official, stats.baseLevel, wageStandards) }; }));
+    .map((official) => { const duty = officialDuty(match, official); return { match: duty, official, ...calculateOfficial(duty, official, levelForSeason(stats, match.season || CURRENT_SEASON), wageStandards) }; }));
   const ownAdjustments = financialAdjustments(adjustments).filter((item) => item.refereeId === referee.id && item.channel === channel && (!item.event || competitionEvents.some((config) => config.id === item.event)));
   const matchPoints = contributions.reduce((sum, item) => sum + item.points, 0);
   const adjustmentPoints = ownAdjustments.reduce((sum, item) => sum + item.points, 0);
   const points = Math.max(0, stats.basePoints + matchPoints + adjustmentPoints);
   return {
     stats, contributions, adjustments: ownAdjustments, points,
-    level: stats.levelOverride || stats.baseLevel,
+    level: levelForSeason(stats, CURRENT_SEASON),
     matchPoints, adjustmentPoints,
   };
 }

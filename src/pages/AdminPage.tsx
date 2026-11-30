@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, CalendarPlus, CheckCircle2, Download, KeyRound, ListOrdered, LogOut, Plus, RotateCcw, Save, Settings2, ShieldCheck, Trash2, UserPlus, UsersRound, WalletCards } from 'lucide-react';
 import { api, useData } from '../hooks/useData';
-import { channelName, defaultWageStandards, effectiveMatchStatus, formatDate, getChannelSummary, getUpgradeRecommendation } from '../domain/calculations';
+import { channelName, CURRENT_SEASON, defaultWageStandards, effectiveMatchStatus, formatDate, getChannelSummary, getUpgradeRecommendation } from '../domain/calculations';
 import { competitionEvents, eventName, getMatchEvent } from '../domain/competitions';
 import type { Channel, CompetitionEvent, Level, Match, RuleBlock, RulesData, WageStandards } from '../domain/types';
 import { ChannelBadge, PageHeader, StatusBadge } from '../components/ui';
@@ -16,6 +16,7 @@ import OperationsManager from '../components/OperationsManager';
 import PenaltyManager from '../components/PenaltyManager';
 import AssignmentUpload from '../components/AssignmentUpload';
 import { defaultRules } from './RulesPage';
+import { levelForSeason, nextLevelSeason } from '../domain/levels';
 import { downloadSeasonWorkbook } from '../domain/season-export';
 
 export default function AdminPage() {
@@ -194,19 +195,22 @@ function RefereeManager() {
   const [levelQuery, setLevelQuery] = useState('');
   const [levelMessage, setLevelMessage] = useState('');
   const [savingLevel, setSavingLevel] = useState('');
+  const currentSeason = data!.meta.season || CURRENT_SEASON;
+  const nextSeason = nextLevelSeason(currentSeason);
+  const [levelSeason, setLevelSeason] = useState(currentSeason);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setMessage('');
     try { await api('/api/referees', { method: 'POST', body: JSON.stringify({ name, channel }) }); await refresh(); setName(''); setMessage('裁判员档案已创建，可以立即参与选派。'); }
     catch (error) { setMessage(error instanceof Error ? error.message : '创建失败'); }
   };
-  const updateLevel = async (refereeId: string, itemChannel: Channel, level: string) => {
+  const updateLevel = async (refereeId: string, itemChannel: Channel, level: string, effectiveSeason = levelSeason) => {
     const key = `${refereeId}-${itemChannel}`;
     setSavingLevel(key); setLevelMessage('');
     try {
-      await api(`/api/referees/${refereeId}/level`, { method: 'PUT', body: JSON.stringify({ channel: itemChannel, level }) });
+      await api(`/api/referees/${refereeId}/level`, { method: 'PUT', body: JSON.stringify({ channel: itemChannel, level, season: effectiveSeason }) });
       await refresh();
       const referee = data!.referees.find((item) => item.id === refereeId);
-      setLevelMessage(`${referee?.name}的${channelName(itemChannel)}等级已调整为 ${level} 级。`);
+      setLevelMessage(`${referee?.name}的${channelName(itemChannel)}等级已设为 ${level} 级，自 ${effectiveSeason} 赛季生效。`);
     } catch (error) { setLevelMessage(error instanceof Error ? error.message : '等级保存失败'); }
     finally { setSavingLevel(''); }
   };
@@ -219,21 +223,24 @@ function RefereeManager() {
   const upgradeCandidates = allLevelRows.flatMap((row) => {
     const summary = getChannelSummary(row.referee, row.channel, data!.matches, data!.adjustments, data!.wageStandards)!;
     const recommendation = getUpgradeRecommendation(row.channel, summary.level, summary.points);
-    return recommendation ? [{ ...row, summary, recommendation }] : [];
+    const scheduled = levelForSeason(row.stats, nextSeason);
+    const alreadyApproved = recommendation && ['E', 'D', 'C', 'B', 'A'].indexOf(scheduled) >= ['E', 'D', 'C', 'B', 'A'].indexOf(recommendation.level);
+    return recommendation && !alreadyApproved ? [{ ...row, summary, recommendation }] : [];
   }).sort((a, b) => (a.recommendation.kind === b.recommendation.kind ? b.summary.points - a.summary.points : a.recommendation.kind === 'ready' ? -1 : 1));
   return (
     <section className="admin-section">
       <div className="admin-section-heading"><div><h2>裁判员档案</h2><p>新增裁判档案，并针对裁判证或处罚情况直接调整各渠道等级。</p></div></div>
       <form className="admin-form referee-add-form" onSubmit={(event) => void submit(event)}><div className="form-heading"><div><span>新增裁判员</span><small>创建档案后即可参与选派，并在下方调整等级</small></div></div><div className="form-grid two-cols"><label>姓名<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="输入裁判员姓名" /></label><label>初始渠道<select value={channel} onChange={(event) => setChannel(event.target.value as Channel)}><option value="eleven">十一人制 · E 级 / 0 分</option><option value="five">五人制 · C 级 / 0 分</option></select></label></div>{message && <p className="form-message">{message}</p>}<div className="form-actions"><button className="button primary"><UserPlus size={16} />新增裁判员</button></div></form>
       <div className="admin-summary"><span><strong>{data!.referees.length}</strong> 条裁判档案</span><p>同名或来源冲突的历史记录保持独立，避免错误合并。</p></div>
-      <div className="level-admin-heading"><div><h3>等级人工调整</h3><p>赛季中不会自动升级；请在赛事开始前完成升级审核。</p></div><label className="search-field"><input value={levelQuery} onChange={(event) => setLevelQuery(event.target.value)} placeholder="搜索裁判员姓名" aria-label="搜索等级裁判" /></label></div>
-      {upgradeCandidates.length > 0 && <section className="upgrade-panel"><div className="upgrade-panel-heading"><div><h3>升级审核提示</h3><p>已达到升级条件，或达到下一等级所需积分 90% 的裁判员。</p></div><span>{upgradeCandidates.length} 条待审核</span></div><div className="upgrade-list">{upgradeCandidates.map(({ referee, channel: itemChannel, summary, recommendation }) => <div className={`upgrade-row ${recommendation.kind}`} key={`${referee.id}-${itemChannel}`}><div><strong>{referee.name}</strong><ChannelBadge channel={itemChannel} /></div><span>当前 {summary.level} 级 · {formatPoints(summary.points)} 分</span><p>{recommendation.kind === 'ready' ? `已达到 ${recommendation.level} 级积分条件` : `已达到 ${recommendation.level} 级所需积分（${recommendation.targetPoints} 分）的 90%`}</p><button className="button secondary" disabled={savingLevel === `${referee.id}-${itemChannel}`} onClick={() => void updateLevel(referee.id, itemChannel, recommendation.level)}>调整为 {recommendation.level} 级</button></div>)}</div></section>}
+      <div className="level-admin-heading"><div><h3>等级人工调整</h3><p>本赛季修正重算整季工资；赛季末升级设为下赛季生效，不改变本赛季工资。</p></div><label className="search-field"><input value={levelQuery} onChange={(event) => setLevelQuery(event.target.value)} placeholder="搜索裁判员姓名" aria-label="搜索等级裁判" /></label></div>
+      <label className="season-select"><span>等级调整生效赛季</span><select aria-label="等级调整生效赛季" value={levelSeason} onChange={(event) => setLevelSeason(event.target.value)}><option value={currentSeason}>{currentSeason} · 本赛季</option><option value={nextSeason}>{nextSeason} · 下赛季</option></select></label>
+      {upgradeCandidates.length > 0 && <section className="upgrade-panel"><div className="upgrade-panel-heading"><div><h3>升级审核提示</h3><p>赛季末审核，升级从下赛季生效；当前列表含达到升级条件或达到所需积分 90% 的裁判员。</p></div><span>{upgradeCandidates.length} 条待审核</span></div><div className="upgrade-list">{upgradeCandidates.map(({ referee, channel: itemChannel, summary, recommendation }) => <div className={`upgrade-row ${recommendation.kind}`} key={`${referee.id}-${itemChannel}`}><div><strong>{referee.name}</strong><ChannelBadge channel={itemChannel} /></div><span>当前 {summary.level} 级 · {formatPoints(summary.points)} 分</span><p>{recommendation.kind === 'ready' ? `已达到 ${recommendation.level} 级积分条件` : `已达到 ${recommendation.level} 级所需积分（${recommendation.targetPoints} 分）的 90%`}</p><button className="button secondary" disabled={savingLevel === `${referee.id}-${itemChannel}`} onClick={() => void updateLevel(referee.id, itemChannel, recommendation.level, nextSeason)}>下赛季设为 {recommendation.level} 级</button></div>)}</div></section>}
       {levelMessage && <p className="form-message">{levelMessage}</p>}
-      <div className="referee-table-wrap level-admin-wrap"><table className="referee-table level-admin-table"><thead><tr><th>裁判员</th><th>渠道</th><th>当前总积分</th><th>当前等级</th><th>等级设置</th></tr></thead><tbody>{levelRows.map(({ referee, channel: itemChannel, stats }) => {
+      <div className="referee-table-wrap level-admin-wrap"><table className="referee-table level-admin-table"><thead><tr><th>裁判员</th><th>渠道</th><th>当前总积分</th><th>当前等级</th><th>下赛季等级</th><th>{levelSeason} 等级设置</th></tr></thead><tbody>{levelRows.map(({ referee, channel: itemChannel, stats }) => {
         const summary = getChannelSummary(referee, itemChannel, data!.matches, data!.adjustments, data!.wageStandards)!;
         const key = `${referee.id}-${itemChannel}`;
         const levels = itemChannel === 'five' ? (['A', 'B', 'C'] as const) : (['A', 'B', 'C', 'D', 'E'] as const);
-        return <tr key={key}><td><strong>{referee.name}</strong></td><td><ChannelBadge channel={itemChannel} /></td><td>{formatPoints(summary.points)}</td><td><b className={`level level-${summary.level}`}>{summary.level} 级</b>{stats.levelOverride && <small className="manual-level-mark">手动</small>}</td><td><select aria-label={`${referee.name}${channelName(itemChannel)}等级`} value={summary.level} disabled={savingLevel === key} onChange={(event) => void updateLevel(referee.id, itemChannel, event.target.value)}>{levels.map((level) => <option key={level} value={level}>{level} 级</option>)}</select></td></tr>;
+        return <tr key={key}><td><strong>{referee.name}</strong></td><td><ChannelBadge channel={itemChannel} /></td><td>{formatPoints(summary.points)}</td><td><b className={`level level-${summary.level}`}>{summary.level} 级</b>{(stats.levelOverride || stats.levelOverrides?.[currentSeason]) && <small className="manual-level-mark">手动</small>}</td><td>{levelForSeason(stats, nextSeason)} 级{stats.levelOverrides?.[nextSeason] && <small className="manual-level-mark">已设定</small>}</td><td><select aria-label={`${referee.name}${channelName(itemChannel)}等级`} value={levelForSeason(stats, levelSeason)} disabled={savingLevel === key} onChange={(event) => void updateLevel(referee.id, itemChannel, event.target.value)}>{levels.map((level) => <option key={level} value={level}>{level} 级</option>)}</select></td></tr>;
       })}</tbody></table></div>
     </section>
   );

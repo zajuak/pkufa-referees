@@ -19,6 +19,8 @@ export interface ChannelStats {
   basePoints: number;
   baseLevel: Level;
   levelOverride?: Level;
+  /** Approved levels keyed by their first effective academic season. */
+  levelOverrides?: Record<string, Level>;
   previousWage: number;
   historical: HistoricalStats;
   source?: { file: string; row: number };

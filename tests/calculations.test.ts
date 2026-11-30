@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { availableSeasons, calculateOfficial, displayLevel, effectiveMatchStatus, getChannelSummary, getCompetitionSummaries, getSeasonPoints, getSeasonWage, getUpgradeRecommendation, HISTORY_SEASON } from '../src/domain/calculations';
 import type { Match, Referee } from '../src/domain/types';
 import { matchStageLabel, stageFor } from '../src/domain/stages';
+import { levelForSeason } from '../src/domain/levels';
 
 function match(overrides: Partial<Match> = {}): Match {
   return {
@@ -17,6 +18,37 @@ const referee: Referee = {
 };
 
 describe('工资和积分规则', () => {
+  it.each([
+    ['eleven', 'referee', 125], ['eleven', 'assistant1', 70], ['eleven', 'fourth', 45],
+    ['five', 'first', 60], ['five', 'third', 30],
+  ] as const)('本赛季人工等级应用到 %s %s 的整季工资，保留历史和积分', (channel, role, baseWage) => {
+    const r = structuredClone(referee); r.channels[channel]!.levelOverride = 'A';
+    const game = match({ channel, event: channel === 'eleven' ? 'freshmen-cup' : 'womens-pku-cup', competition: channel === 'eleven' ? '新生杯' : '女足北大杯', officials: [{ role, refereeId: r.id, name: r.name }] });
+    const games = [game, { ...game, id: 'old', season: HISTORY_SEASON }];
+    const original = getSeasonWage(referee, channel, HISTORY_SEASON, games, [])!;
+    expect(getSeasonWage(r, channel, '2026–27', games, [])).toMatchObject({ matchWage: baseWage, total: baseWage });
+    expect(getSeasonWage(r, channel, HISTORY_SEASON, games, [])).toEqual(original);
+    expect(getChannelSummary(r, channel, games, [])?.points).toBe(getChannelSummary(referee, channel, games, [])?.points);
+    expect(r.channels[channel]!.baseLevel).toBe(referee.channels[channel]!.baseLevel);
+  });
+
+  it('按生效赛季选择等级，年末升级不改本季，且沿用至后续赛季', () => {
+    const stats = { ...referee.channels.eleven!, levelOverride: 'D' as const, levelOverrides: { '2027–28': 'A' as const } };
+    expect(levelForSeason(stats, '2025–26')).toBe('E');
+    expect(levelForSeason(stats, '2026–27')).toBe('D');
+    expect(levelForSeason(stats, '2027–28')).toBe('A');
+    expect(levelForSeason(stats, '2028–29')).toBe('A');
+    expect(levelForSeason({ ...stats, levelOverrides: { '2026–27': 'B', '2027–28': 'C' } }, '2027–28')).toBe('C');
+  });
+
+  it('续赛分配比例和自定义工资也采用对应赛季的人工等级', () => {
+    const r = structuredClone(referee); r.channels.eleven!.levelOverrides = { '2026–27': 'A', '2027–28': 'B' };
+    const game = match({ officials: [{ role: 'referee', refereeId: r.id, name: r.name, fraction: 0.5, allocationPercent: 80, actualBonus: 7 }] });
+    const custom = { 'freshmen-cup': { A: [150, 75, 50], B: [120, 65, 40] } };
+    expect(getSeasonWage(r, 'eleven', '2026–27', [game], [], custom)).toMatchObject({ matchWage: 120, bonusWage: 7, total: 127 });
+    const future = { ...game, season: '2027–28' };
+    expect(getSeasonWage(r, 'eleven', '2027–28', [future], [], custom)).toMatchObject({ matchWage: 96, bonusWage: 7, total: 103 });
+  });
   it.each(['referee', 'assistant1', 'assistant2', 'additionalAssistant1', 'additionalAssistant2', 'fourth'] as const)('三四名决赛的 %s 积分、工资、补贴与排位赛相同', role => {
     const official = { role, refereeId: 'r1', name: '测试裁判' };
     for (const level of ['A', 'B', 'C', 'D', 'E'] as const) for (const event of ['freshmen-cup', 'mens-pku-cup'] as const) {

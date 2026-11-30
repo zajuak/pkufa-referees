@@ -1,5 +1,6 @@
 import type { Adjustment, Channel, DataStore, Official, PenaltyInput, PenaltyRecord, Qualification } from './types.ts';
-import { calculateOfficial, effectiveMatchStatus } from './calculations.ts';
+import { calculateOfficial, effectiveMatchStatus, CURRENT_SEASON } from './calculations.ts';
+import { levelForSeason } from './levels.ts';
 import { getMatchEvent } from './competitions.ts';
 import { financialAdjustments } from './financial-adjustments.ts';
 import { officialDuty } from './workload.ts';
@@ -33,7 +34,7 @@ export function pointsBeforeIncident(store: DataStore, refereeId: string, channe
     if (match.id === excludedMatchId || match.channel !== channel || match.status === 'cancelled') continue;
     for (const official of match.officials.filter(o => o.refereeId === refereeId)) {
       const duty = officialDuty(match, official), interval = matchInterval(duty);
-      if (interval && interval[1] <= start && effectiveMatchStatus(duty) === 'completed') points += calculateOfficial(duty, official, stats.baseLevel, store.wageStandards).points;
+      if (interval && interval[1] <= start && effectiveMatchStatus(duty) === 'completed') points += calculateOfficial(duty, official, levelForSeason(stats, match.season || CURRENT_SEASON), store.wageStandards).points;
     }
   }
   points += financialAdjustments(store.adjustments).filter(a => a.matchId !== excludedMatchId && a.refereeId === refereeId && a.channel === channel && incidentTime(a, store) < start).reduce((sum, a) => sum+a.points, 0);
@@ -84,7 +85,7 @@ export function quotePenalty(store: DataStore, input: PenaltyInput): { points: n
   if (input.schoolNotice && !['morality', 'fight', 'bribery', 'severe-other', 'custom'].includes(rule.code)) throw new Error('通报学校仅用于职业道德或裁判部另行决定');
   if (rule.schoolNotice && input.schoolNotice === false) throw new Error('按该条款须通报学校');
   const schoolNotice = input.schoolNotice ?? Boolean(rule.schoolNotice);
-  const calculation = calculateOfficial(creditedDuty, official, referee.channels[match.channel]!.baseLevel, store.wageStandards);
+  const calculation = calculateOfficial(creditedDuty, official, levelForSeason(referee.channels[match.channel]!, match.season || CURRENT_SEASON), store.wageStandards);
   const credited = assigned && match.status !== 'cancelled';
   const matchPoints = credited ? calculation.points : 0, totalWage = credited ? calculation.wage : 0;
   const beforePoints = pointsBeforeIncident(store, referee.id, match.channel, interval[0], match.id);

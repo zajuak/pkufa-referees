@@ -171,6 +171,7 @@ export function validateSnapshot(input) {
     validateCollegeBinding(r.avoidanceColleges, colleges, '裁判员回避学院格式不正确');
     for (const [channel, s] of Object.entries(r.channels)) {
       if (!['eleven', 'five'].includes(channel) || !s || !finite(s.basePoints) || !finite(s.previousWage) || !(channel === 'five' ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D', 'E']).includes(s.baseLevel) || (s.levelOverride && !(channel === 'five' ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D', 'E']).includes(s.levelOverride)) || !s.historical || !s.historical.roleCounts || ['pointsEarned', 'bonusWage', 'deductedWage', 'bonusPoints', 'deductedPoints'].some((k) => !finite(s.historical[k]))) throw new Error('裁判员积分工资档案格式有误');
+      if (s.levelOverrides !== undefined && (!s.levelOverrides || typeof s.levelOverrides !== 'object' || Array.isArray(s.levelOverrides) || Object.entries(s.levelOverrides).some(([season, level]) => !/^\d{4}–\d{2}$/.test(season) || Number(season.slice(5)) !== (Number(season.slice(0, 4)) + 1) % 100 || !(channel === 'five' ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D', 'E']).includes(level)))) throw new Error('裁判员等级生效赛季格式有误');
     }
   }
   const matchIds = new Set();

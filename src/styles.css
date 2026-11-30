@@ -451,7 +451,7 @@ table { width: 100%; border-collapse: collapse; }
 .upgrade-row p { margin: 0; color: #765c31; font-size: 10px; }
 .upgrade-row.ready p { color: var(--green); font-weight: 600; }
 .upgrade-row .button { padding: 7px 10px; font-size: 10px; white-space: nowrap; }
-.level-admin-wrap { border: 1px solid var(--line); border-radius: 9px; }
+.referee-table-wrap.level-admin-wrap { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; }
 .level-admin-table { min-width: 760px; }
 .level-admin-table select { min-width: 170px; font-size: 11px; }
 .manual-level-mark { margin-left: 7px; padding: 2px 5px; color: var(--red); border-radius: 3px; background: var(--red-soft); font-size: 8px; }

@@ -7,6 +7,7 @@ import { penaltyRules } from '../src/domain/penalty-rules';
 import { penaltyEligibilityIssues } from '../src/domain/penalty-eligibility';
 import { assignmentIssues, matchInterval } from '../src/domain/scheduling';
 import { seasonExportRows } from '../src/domain/season-export';
+import { levelForSeason } from '../src/domain/levels';
 // @ts-expect-error Shared server API.
 import { handleApi } from '../server/api.mjs';
 // @ts-expect-error Snapshot schema.
@@ -26,6 +27,37 @@ function fixture(initial=seed()){
  return {call,get data(){return data;},get writes(){return writes;}};
 }
 describe('按管理办法登记处罚',()=>{
+ it('人工调整当季等级同时修正整季工资与新处罚基数，已登记处罚保持冻结',async()=>{
+  const d=seed();d.referees[0].channels.eleven!.baseLevel='E';
+  const f=fixture(d);await f.call('POST','/api/penalties',input('technical',{wagePercent:20}));
+  expect(f.data.adjustments[0].wage).toBe(-22);
+  expect((await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'A',season:'2026–27'})).status).toBe(200);
+  expect(getChannelSummary(f.data.referees[0],'eleven',f.data.matches,[])!.level).toBe('A');
+  expect(getSeasonWage(f.data.referees[0],'eleven',season,f.data.matches,[])!.matchWage).toBe(375);
+  expect(quotePenalty({...f.data,adjustments:[]},input('technical',{wagePercent:20})).penalty.basis.totalWage).toBe(145);
+  expect(f.data.adjustments[0].wage).toBe(-22);expect(validateSnapshot(f.data)).toBeTruthy();
+ });
+ it('赛季末升级仅下季生效，公开档案保留生效赛季，备份可恢复',async()=>{
+  const d=seed();d.referees[0].channels.eleven!.baseLevel='E';const f=fixture(d);
+  const before=getSeasonWage(f.data.referees[0],'eleven',season,f.data.matches,[])!;
+  expect((await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'A',season:'2027–28'})).status).toBe(200);
+  const r=f.data.referees[0];expect(getSeasonWage(r,'eleven',season,f.data.matches,[])).toMatchObject({matchWage:before.matchWage,bonusWage:before.bonusWage,total:before.total});
+  expect(getChannelSummary(r,'eleven',f.data.matches,[])!.level).toBe('E');
+  expect(levelForSeason(r.channels.eleven!,'2027–28')).toBe('A');
+  expect(quotePenalty(f.data,input('technical',{wagePercent:20}))).toMatchObject({wage:-22});
+  const pub=readableStore(f.data,{publicQueries:true});
+  expect(pub.referees[0].channels.eleven.levelOverrides).toEqual({'2027–28':'A'});expect(validateSnapshot(f.data)).toBeTruthy();
+  for(const season of ['2025–26','2028–29',null,[],2027])expect((await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'A',season})).status).toBe(400);
+  for(const levels of [{'2027–29':'A'},{'2027–28':'Z'},[],null]){const invalid=structuredClone(f.data);invalid.referees[0].channels.eleven!.levelOverrides=levels as never;expect(()=>validateSnapshot(invalid)).toThrow();}
+ });
+ it('兼容旧等级接口，并可取消预设下季等级且不影响当季',async()=>{
+  const f=fixture();expect((await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'B'})).status).toBe(200);
+  await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'A',season:'2027–28'});
+  await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'',season:'2027–28'});
+  expect(levelForSeason(f.data.referees[0].channels.eleven!,'2026–27')).toBe('B');
+  expect(levelForSeason(f.data.referees[0].channels.eleven!,'2027–28')).toBe('B');
+  expect((await f.call('PUT','/api/referees/r1/level',{channel:'five',level:'E',season:'2027–28'})).status).toBe(400);
+ });
  it.each(penaltyRules.map(r=>[r.code,r] as const))('条款 %s 可独立预览并通过持久化校验',async(code,r)=>{
   const f=fixture();const response=await f.call('POST','/api/penalties',input(code,{matchPointsPercent:r.matchPoints,cumulativePercent:r.cumulative,wagePercent:r.wage[0],extraPoints:r.extra[0],suspensionWeeks:r.suspension[0],qualificationYears:r.years|| (r.qualifications?2:0),qualifications:r.qualifications==='choose'?['elevenReferee']:[]}));expect(response.status).toBe(201);expect(validateSnapshot(f.data)).toBeTruthy();
  });

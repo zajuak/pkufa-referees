@@ -37,6 +37,17 @@ const store: DataStore = {
 };
 
 describe('当前赛季积分工资表导出', () => {
+  it.each([['freshmen-cup', 'eleven', 'referee', 'E', 125], ['womens-pku-cup', 'five', 'first', 'C', 60]] as const)('导出 %s 使用本季人工等级，不提前套用下季升级', (event, channel, role, initial, wage) => {
+    const d = structuredClone(store); d.adjustments = [];
+    d.referees[0].channels[channel]!.baseLevel = initial;
+    d.referees[0].channels[channel]!.levelOverrides = { '2026–27': 'A', '2027–28': 'B' };
+    d.matches = [match({ event, channel, competition: channel === 'five' ? '女足北大杯' : '新生杯', officials: [{ role, refereeId: 'r1', name: '测试裁判' }] })];
+    const sheet = parseWorkbook(createSeasonWorkbook(d, '2026–27', event)).getWorksheet(channel === 'five' ? '女足北大杯' : '新生杯');
+    const headers = eventExportHeaders[event];
+    expect(sheet.getRow(2).getCell(headers.indexOf('工资') + 1).value).toBe(String(wage));
+    expect(sheet.getRow(2).getCell(headers.indexOf(channel === 'five' ? '新评级' : '现级别') + 1).value).toBe('A');
+    expect(sheet.getRow(2).getCell(headers.indexOf(channel === 'five' ? '原评级' : '原级别') + 1).value).toBe(initial);
+  });
   it.each([['referee', '新生-主', '新生-主淘', 4], ['assistant1', '新生-边', '新生-边淘', 2], ['fourth', '新生-四', '新生-四淘', 1]] as const)('三四名决赛的 %s 场次归入常规／排位分项', (role, regular, knockout, points) => {
     const d = structuredClone(store); d.adjustments = [];
     d.matches = [match({ stage: 'third', stageDetail: '三四名决赛', officials: [{ role, refereeId: 'r1', name: '测试裁判' }] })];
