@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { availableSeasons, calculateOfficial, displayLevel, effectiveMatchStatus, getChannelSummary, getCompetitionSummaries, getSeasonPoints, getSeasonWage, getUpgradeRecommendation, HISTORY_SEASON } from '../src/domain/calculations';
 import type { Match, Referee } from '../src/domain/types';
+import { matchStageLabel, stageFor } from '../src/domain/stages';
 
 function match(overrides: Partial<Match> = {}): Match {
   return {
@@ -16,6 +17,22 @@ const referee: Referee = {
 };
 
 describe('工资和积分规则', () => {
+  it.each(['referee', 'assistant1', 'assistant2', 'additionalAssistant1', 'additionalAssistant2', 'fourth'] as const)('三四名决赛的 %s 积分、工资、补贴与排位赛相同', role => {
+    const official = { role, refereeId: 'r1', name: '测试裁判' };
+    for (const level of ['A', 'B', 'C', 'D', 'E'] as const) for (const event of ['freshmen-cup', 'mens-pku-cup'] as const) {
+      const game = match({ event, competition: event === 'freshmen-cup' ? '新生杯' : '男足北大杯', division: event === 'mens-pku-cup' ? '甲' : null, stage: 'third', stageDetail: '三四名决赛' });
+      expect(calculateOfficial(game, official, level)).toEqual(calculateOfficial({ ...game, stage: 'placement' }, official, level));
+      expect(calculateOfficial({ ...game, time: '09:00-11:00', bonuses: ['badWeather'] }, { ...official, substitute: true }, level)).toEqual(calculateOfficial({ ...game, stage: 'placement', time: '09:00-11:00', bonuses: ['badWeather'] }, { ...official, substitute: true }, level));
+      const half = { ...official, fraction: 0.5 as const, allocationPercent: 80, actualBonus: 7 };
+      expect(calculateOfficial(game, half, level)).toEqual(calculateOfficial({ ...game, stage: 'placement' }, half, level));
+    }
+  });
+
+  it('三四名决赛保留独立阶段和名称，新生杯积分为4/2/1且无决赛补贴', () => {
+    const game = match({ date: '2026-12-06', stage: stageFor('三四名决赛'), stageDetail: '三四名决赛', group: '' });
+    expect(game.stage).toBe('third'); expect(matchStageLabel(game)).toBe('三四名决赛');
+    for (const [role, points, wage] of [['referee', 4, 110], ['assistant1', 2, 60], ['fourth', 1, 30]] as const) expect(calculateOfficial(game, { role, refereeId: 'r1', name: '测试裁判' }, 'C')).toEqual({ points, baseWage: wage, bonusWage: 0, wage });
+  });
   it('叠加十一人制北大杯与甲组倍率', () => {
     const result = calculateOfficial(match({ competition: '男足北大杯', division: '甲' }), { role: 'referee', refereeId: 'r1', name: '测试裁判' }, 'A');
     expect(result.points).toBeCloseTo(4.8);

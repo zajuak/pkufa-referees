@@ -17,7 +17,9 @@ export const roleName = (role: Official['role']) => ({
 
 export const stageName = stageLabel;
 
-export const isKnockoutStage = (stage: Match['stage']) => ['knockout', 'semifinal', 'final', 'third'].includes(stage);
+// Third-place matches retain their bracket stage, but use placement-match
+// points and payroll categories rather than the knockout multiplier.
+export const isKnockoutStage = (stage: Match['stage']) => ['knockout', 'semifinal', 'final'].includes(stage);
 
 export const defaultWageStandards: WageStandards = {
   'freshmen-cup': { A: [125, 70, 45], B: [120, 65, 40], C: [110, 60, 30], D: [100, 55, 25], E: [90, 50, 20] },

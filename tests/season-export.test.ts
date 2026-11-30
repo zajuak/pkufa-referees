@@ -37,6 +37,16 @@ const store: DataStore = {
 };
 
 describe('当前赛季积分工资表导出', () => {
+  it.each([['referee', '新生-主', '新生-主淘', 4], ['assistant1', '新生-边', '新生-边淘', 2], ['fourth', '新生-四', '新生-四淘', 1]] as const)('三四名决赛的 %s 场次归入常规／排位分项', (role, regular, knockout, points) => {
+    const d = structuredClone(store); d.adjustments = [];
+    d.matches = [match({ stage: 'third', stageDetail: '三四名决赛', officials: [{ role, refereeId: 'r1', name: '测试裁判' }] })];
+    const rows = seasonExportRows(d).events.find(sheet => sheet.event === 'freshmen-cup')!.rows;
+    expect(rows[1][rows[0].indexOf(regular)]).toBe(1); expect(rows[1][rows[0].indexOf(knockout)]).toBe(0);
+    expect(rows[1][rows[0].indexOf('本赛事执裁得分')]).toBe(points); expect(rows[1][rows[0].indexOf('奖金')]).toBe(0);
+    const sheet = parseWorkbook(createSeasonWorkbook(d)).getWorksheet('新生杯');
+    expect(sheet.getRow(2).getCell(rows[0].indexOf(regular) + 1).value).toBe('1');
+    expect(sheet.getRow(2).getCell(rows[0].indexOf(knockout) + 1).value).toBe('0');
+  });
   it('按原表列结构汇总岗位场次、积分、奖惩和工资', () => {
     const rows = seasonExportRows(store);
     expect(rows.eleven[0]).toEqual(elevenExportHeaders);
