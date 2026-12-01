@@ -6,6 +6,7 @@ import { isAssistantRole, matchInterval } from './scheduling.ts';
 import { competitionEvents, getMatchEvent } from './competitions.ts';
 import { officialDuty, officialFraction, officialAllocationFraction } from './workload.ts';
 import { levelForSeason } from './levels.ts';
+import { matchSemester, type Semester } from './weeks.ts';
 
 export const CURRENT_SEASON = '2026–27';
 export const HISTORY_SEASON = '2025–26';
@@ -201,3 +202,30 @@ export function formatDate(date: string, includeYear = false) {
 }
 
 export const formatPoints = (value: number) => new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+
+export type ParticipationRole = 'referee' | 'assistant' | 'additionalAssistant' | 'first' | 'second';
+const participationRoles: Record<ParticipationRole, Official['role'][]> = {
+  referee: ['referee'],
+  assistant: ['assistant1', 'assistant2'],
+  additionalAssistant: ['additionalAssistant1', 'additionalAssistant2'],
+  first: ['first'],
+  second: ['second'],
+};
+
+export function participationCounts(matches: Match[], referees: Referee[], channel: Channel, role: ParticipationRole, season: string, semester?: Semester, now = new Date()) {
+  const refereeNames = new Map(referees.map((referee) => [referee.id, referee.name]));
+  const participation = new Map<string, { name: string; matchIds: Set<string> }>();
+  for (const match of matches) {
+    if (match.channel !== channel || match.status === 'cancelled' || !getMatchEvent(match) || (match.season || CURRENT_SEASON) !== season) continue;
+    for (const official of match.officials) {
+      if (!official.name || !participationRoles[role].includes(official.role)) continue;
+      const duty = officialDuty(match, official);
+      if (effectiveMatchStatus(duty, now) !== 'completed' || (semester && matchSemester(duty) !== semester)) continue;
+      const id = official.refereeId || `name:${official.name}`;
+      const record = participation.get(id) || { name: refereeNames.get(official.refereeId || '') || official.name, matchIds: new Set<string>() };
+      record.matchIds.add(match.id);
+      participation.set(id, record);
+    }
+  }
+  return [...participation.entries()].map(([id, record]) => ({ id, name: record.name, count: record.matchIds.size })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'));
+}

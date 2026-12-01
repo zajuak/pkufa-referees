@@ -1,9 +1,9 @@
 import { formatPoints } from '../domain/calculations';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BookOpen, CalendarPlus, CheckCircle2, Download, KeyRound, ListOrdered, LogOut, Plus, RotateCcw, Save, Settings2, ShieldCheck, Trash2, UserPlus, UsersRound, WalletCards } from 'lucide-react';
+import { BookOpen, CalendarPlus, CheckCircle2, Download, KeyRound, ListOrdered, LogOut, Plus, RotateCcw, Save, Settings2, ShieldCheck, Trash2, Trophy, UserPlus, UsersRound, WalletCards } from 'lucide-react';
 import { api, useData } from '../hooks/useData';
-import { channelName, CURRENT_SEASON, defaultWageStandards, effectiveMatchStatus, formatDate, getChannelSummary, getUpgradeRecommendation } from '../domain/calculations';
+import { availableSeasons, channelName, CURRENT_SEASON, defaultWageStandards, effectiveMatchStatus, formatDate, getChannelSummary, getUpgradeRecommendation, participationCounts, type ParticipationRole } from '../domain/calculations';
 import { competitionEvents, eventName, getMatchEvent } from '../domain/competitions';
 import type { Channel, CompetitionEvent, Level, Match, RuleBlock, RulesData, WageStandards } from '../domain/types';
 import { ChannelBadge, PageHeader, StatusBadge } from '../components/ui';
@@ -17,6 +17,7 @@ import PenaltyManager from '../components/PenaltyManager';
 import AssignmentUpload from '../components/AssignmentUpload';
 import { defaultRules } from './RulesPage';
 import { levelForSeason, nextLevelSeason } from '../domain/levels';
+import { semesterLabel, type Semester } from '../domain/weeks';
 import { downloadSeasonWorkbook } from '../domain/season-export';
 
 export default function AdminPage() {
@@ -51,7 +52,7 @@ export default function AdminPage() {
 
 function AdminWorkspace() {
   const { data } = useData();
-  const [tab, setTab] = useState<'matches' | 'adjustments' | 'wages' | 'referees' | 'rules' | 'operations' | 'overview' | 'teams' | 'tournament'>('matches');
+  const [tab, setTab] = useState<'matches' | 'adjustments' | 'wages' | 'referees' | 'rules' | 'operations' | 'overview' | 'teams' | 'tournament' | 'participation'>('matches');
   const [penaltyMatchId, setPenaltyMatchId] = useState('');
   const [exportError, setExportError] = useState('');
   const [exportEvent, setExportEvent] = useState<CompetitionEvent | 'all'>('all');
@@ -61,9 +62,10 @@ function AdminWorkspace() {
     <>
       <div className="admin-summary"><span><strong>{data!.matches.length}</strong> 场赛程</span><span><strong>{completed}</strong> 场已结算</span><span><strong>{data!.adjustments.filter(a=>a.type==='penalty'&&!a.voidedAt).length}</strong> 条处罚／事件</span><p>保存后，前台积分与工资会自动重算。</p><div className="season-export-controls"><select aria-label="工资表导出赛事" value={exportEvent} onChange={e=>setExportEvent(e.target.value as typeof exportEvent)}><option value="all">全部赛事（分别成表）</option><option value="freshmen-cup">新生杯</option><option value="mens-pku-cup">男足北大杯</option><option value="womens-pku-cup">女足北大杯</option></select><button className="button secondary season-export-button" onClick={exportWorkbook}><Download size={16} />导出积分工资表</button></div></div>
       {exportError && <p className="form-error" role="alert">{exportError}</p>}
-      <div className="admin-tabs" role="group" aria-label="后台管理功能"><button className={tab === 'overview' ? 'active' : ''} onClick={() => setTab('overview')}><ShieldCheck size={18} />工作总览</button><button className={tab === 'matches' ? 'active' : ''} onClick={() => setTab('matches')}><CalendarPlus size={18} />赛程与选派</button><button className={tab === 'tournament' ? 'active' : ''} onClick={() => setTab('tournament')}><ListOrdered size={18} />积分榜与晋级</button><button className={tab === 'adjustments' ? 'active' : ''} onClick={() => setTab('adjustments')}><Settings2 size={18} />处罚登记</button><button className={tab === 'wages' ? 'active' : ''} onClick={() => setTab('wages')}><WalletCards size={18} />工资修改</button><button className={tab === 'referees' ? 'active' : ''} onClick={() => setTab('referees')}><UsersRound size={18} />裁判员档案</button><button className={tab === 'rules' ? 'active' : ''} onClick={() => setTab('rules')}><BookOpen size={18} />管理办法</button><button className={tab === 'operations' ? 'active' : ''} onClick={() => setTab('operations')}><ShieldCheck size={18} />请假与备份</button><button className={tab === 'teams' ? 'active' : ''} onClick={() => setTab('teams')}><UsersRound size={18} />球队与球衣</button></div>
+      <div className="admin-tabs" role="group" aria-label="后台管理功能"><button className={tab === 'overview' ? 'active' : ''} onClick={() => setTab('overview')}><ShieldCheck size={18} />工作总览</button><button className={tab === 'matches' ? 'active' : ''} onClick={() => setTab('matches')}><CalendarPlus size={18} />赛程与选派</button><button className={tab === 'tournament' ? 'active' : ''} onClick={() => setTab('tournament')}><ListOrdered size={18} />积分榜与晋级</button><button className={tab === 'participation' ? 'active' : ''} onClick={() => setTab('participation')}><Trophy size={18} />参与统计</button><button className={tab === 'adjustments' ? 'active' : ''} onClick={() => setTab('adjustments')}><Settings2 size={18} />处罚登记</button><button className={tab === 'wages' ? 'active' : ''} onClick={() => setTab('wages')}><WalletCards size={18} />工资修改</button><button className={tab === 'referees' ? 'active' : ''} onClick={() => setTab('referees')}><UsersRound size={18} />裁判员档案</button><button className={tab === 'rules' ? 'active' : ''} onClick={() => setTab('rules')}><BookOpen size={18} />管理办法</button><button className={tab === 'operations' ? 'active' : ''} onClick={() => setTab('operations')}><ShieldCheck size={18} />请假与备份</button><button className={tab === 'teams' ? 'active' : ''} onClick={() => setTab('teams')}><UsersRound size={18} />球队与球衣</button></div>
       {tab === 'matches' && <MatchManager onPenalty={match=>{setPenaltyMatchId(match.id);setTab('adjustments');}} />}
       {tab === 'tournament' && <TournamentManager />}
+      {tab === 'participation' && <ParticipationManager />}
       {tab === 'adjustments' && <PenaltyManager key={penaltyMatchId} initialMatchId={penaltyMatchId} />}
       {tab === 'wages' && <WageManager />}
       {tab === 'referees' && <RefereeWorkspace />}
@@ -73,6 +75,30 @@ function AdminWorkspace() {
       {tab === 'teams' && <TeamManager />}
     </>
   );
+}
+
+function ParticipationManager() {
+  const { data } = useData();
+  const [season, setSeason] = useState(data!.meta.season);
+  const [semester, setSemester] = useState<Semester>('autumn');
+  const seasons = availableSeasons(data!.matches, data!.adjustments);
+  const additionalCounts = new Map(participationCounts(data!.matches, data!.referees, 'eleven', 'additionalAssistant', season, semester).map((item) => [item.id, item.count]));
+  const cards = (channel: 'eleven' | 'five', roles: { role: ParticipationRole; label: string }[]) => <div className="participation-cards">{roles.map(({ role, label }) => {
+    const ranking = participationCounts(data!.matches, data!.referees, channel, role, season, channel === 'eleven' ? semester : undefined);
+    if (role === 'assistant') {
+      const included = new Set(ranking.map(item => item.id));
+      const additionalOnly = participationCounts(data!.matches, data!.referees, channel, 'additionalAssistant', season, semester).filter(item => !included.has(item.id));
+      ranking.push(...additionalOnly.map(item => ({ ...item, count: 0 })));
+    }
+    return <article className="participation-card" aria-label={label} key={role}><div className="participation-card-heading"><span>{label}</span><Trophy size={18} /></div>{ranking.length ? <div className="participation-leaders">{ranking.map((item) => <div className="participation-leader" key={item.id}><strong>{item.name}</strong><span><b>{item.count}</b> 场{role === 'assistant' && <small>（附加助理 {additionalCounts.get(item.id) || 0} 场）</small>}</span></div>)}</div> : <p className="participation-empty">暂无已完成执裁记录</p>}</article>;
+  })}</div>;
+  return <section className="admin-section participation-manager">
+    <div className="admin-section-heading"><div><h2>岗位参与统计</h2><p>仅统计已完成的非取消比赛；同一场同一岗位续赛换裁分别计为一次参与。</p></div><label className="participation-season">学年<select aria-label="参与统计学年" value={season} onChange={(event) => setSeason(event.target.value)}>{seasons.map((item) => <option key={item}>{item}</option>)}</select></label></div>
+    <div className="participation-period"><div><h3>十一人制男足</h3><p>{season} · {semesterLabel(semester)}</p></div><div className="segmented" role="group" aria-label="男足统计学期">{(['autumn', 'spring'] as const).map((item) => <button key={item} aria-pressed={semester === item} className={semester === item ? 'active' : ''} onClick={() => setSemester(item)}>{semesterLabel(item)}</button>)}</div></div>
+    {cards('eleven', [{ role: 'referee', label: '主裁判' }, { role: 'assistant', label: '助理裁判' }])}
+    <div className="participation-period"><div><h3>五人制女足</h3><p>{season} · 全学年</p></div></div>
+    {cards('five', [{ role: 'first', label: '一裁' }, { role: 'second', label: '二裁' }])}
+  </section>;
 }
 
 function MatchManager({ onPenalty }: { onPenalty: (match: Match) => void }) {

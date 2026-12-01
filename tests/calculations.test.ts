@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableSeasons, calculateOfficial, displayLevel, effectiveMatchStatus, getChannelSummary, getCompetitionSummaries, getSeasonPoints, getSeasonWage, getUpgradeRecommendation, HISTORY_SEASON } from '../src/domain/calculations';
+import { availableSeasons, calculateOfficial, displayLevel, effectiveMatchStatus, getChannelSummary, getCompetitionSummaries, getSeasonPoints, getSeasonWage, getUpgradeRecommendation, HISTORY_SEASON, participationCounts } from '../src/domain/calculations';
 import type { Match, Referee } from '../src/domain/types';
 import { matchStageLabel, stageFor } from '../src/domain/stages';
 import { levelForSeason } from '../src/domain/levels';
@@ -194,5 +194,74 @@ describe('工资和积分规则', () => {
     expect(displayLevel('eleven', 'E', 30)).toBe('C');
     expect(displayLevel('eleven', 'A', 20)).toBe('A');
     expect(displayLevel('five', 'C', 15)).toBe('A');
+  });
+});
+
+describe('岗位参与次数统计', () => {
+  const referees = Array.from({ length: 7 }, (_, index) => ({ id: `r${index + 1}`, name: `裁判${index + 1}`, channels: {} }));
+  const official = (role: Match['officials'][number]['role'], id: number) => ({ role, refereeId: `r${id}`, name: `裁判${id}` });
+
+  it('按实际执裁时间排除未进行续赛，并在续赛结束后纳入统计', () => {
+    const game = match({ status: 'scheduled', officials: [
+      { ...official('referee', 1), fraction: 0.5 },
+      { ...official('referee', 2), fraction: 0.5, dutyDate: '2026-11-10', dutyTime: '12:00-14:00' },
+    ] });
+    expect(participationCounts([game], referees, 'eleven', 'referee', '2026–27', 'autumn', new Date('2026-11-02T00:00:00Z'))).toEqual([{ id: 'r1', name: '裁判1', count: 1 }]);
+    expect(participationCounts([game], referees, 'eleven', 'referee', '2026–27', 'autumn', new Date('2026-11-11T00:00:00Z'))).toHaveLength(2);
+  });
+
+  it('跨学期续赛按实际日期归属，保留同名不同档案并排除空岗位和其他赛事', () => {
+    const people = [{ ...referees[0], name: '同名裁判' }, { ...referees[1], name: '同名裁判' }];
+    const game = match({ date: '2027-01-31', officials: [
+      { ...official('referee', 1), fraction: 0.5 },
+      { ...official('referee', 2), fraction: 0.5, dutyDate: '2027-02-06', dutyTime: '12:00-14:00' },
+      { role: 'referee', refereeId: null, name: '' },
+    ] });
+    const other = match({ id: 'other', event: 'other' as never, competition: '其他', officials: [official('referee', 3)] });
+    expect(participationCounts([game, other], people, 'eleven', 'referee', '2026–27', 'autumn')).toEqual([{ id: 'r1', name: '同名裁判', count: 1 }]);
+    expect(participationCounts([game, other], people, 'eleven', 'referee', '2026–27', 'spring')).toEqual([{ id: 'r2', name: '同名裁判', count: 1 }]);
+  });
+
+  it('男足按学期统计，附加助理单独计数且不进入助理排名', () => {
+    const games = [
+      match({ id: 'a1', officials: [official('referee', 1), official('assistant1', 2), official('additionalAssistant1', 3)] }),
+      match({ id: 'a2', date: '2026-11-08', officials: [official('referee', 1), official('assistant2', 2), official('additionalAssistant2', 4)] }),
+      match({ id: 'a3', date: '2026-11-15', officials: [official('referee', 3)] }),
+      match({ id: 's1', event: 'mens-pku-cup', competition: '男足北大杯', date: '2027-03-01', officials: [official('referee', 2), official('assistant1', 3)] }),
+      match({ id: 'cancelled', date: '2027-03-08', status: 'cancelled', officials: [official('referee', 2)] }),
+      match({ id: 'future', date: '2999-03-08', status: 'scheduled', officials: [official('referee', 2)] }),
+    ];
+    expect(participationCounts(games, referees, 'eleven', 'referee', '2026–27', 'autumn')).toEqual([
+      { id: 'r1', name: '裁判1', count: 2 }, { id: 'r3', name: '裁判3', count: 1 },
+    ]);
+    expect(participationCounts(games, referees, 'eleven', 'assistant', '2026–27', 'autumn')).toEqual([{ id: 'r2', name: '裁判2', count: 2 }]);
+    expect(participationCounts(games, referees, 'eleven', 'additionalAssistant', '2026–27', 'autumn')).toEqual([
+      { id: 'r3', name: '裁判3', count: 1 }, { id: 'r4', name: '裁判4', count: 1 },
+    ]);
+    expect(participationCounts(games, referees, 'eleven', 'referee', '2026–27', 'spring')).toEqual([{ id: 'r2', name: '裁判2', count: 1 }]);
+    expect(participationCounts(games, referees, 'eleven', 'referee', '2025–26', 'autumn')).toEqual([]);
+  });
+
+  it('女足一裁、二裁按全学年统计，并列第一名全部保留', () => {
+    const games = [
+      match({ id: 'f1', channel: 'five', event: 'womens-pku-cup', competition: '女足北大杯', officials: [official('first', 5), official('second', 6)] }),
+      match({ id: 'f2', channel: 'five', event: 'womens-pku-cup', competition: '女足北大杯', date: '2027-03-01', officials: [official('first', 5), official('second', 7)] }),
+    ];
+    expect(participationCounts(games, referees, 'five', 'first', '2026–27')).toEqual([{ id: 'r5', name: '裁判5', count: 2 }]);
+    expect(participationCounts(games, referees, 'five', 'second', '2026–27')).toEqual([
+      { id: 'r6', name: '裁判6', count: 1 }, { id: 'r7', name: '裁判7', count: 1 },
+    ]);
+  });
+
+  it('同场续赛换裁各计一次，同一裁判重复记录不重复计数', () => {
+    const game = match({ officials: [
+      { ...official('referee', 1), fraction: 0.5 as const },
+      { ...official('referee', 2), fraction: 0.5 as const, dutyDate: '2026-11-02', dutyTime: '12:00-13:00' },
+      official('assistant1', 3), official('assistant1', 3),
+    ] });
+    expect(participationCounts([game], referees, 'eleven', 'referee', '2026–27', 'autumn')).toEqual([
+      { id: 'r1', name: '裁判1', count: 1 }, { id: 'r2', name: '裁判2', count: 1 },
+    ]);
+    expect(participationCounts([game], referees, 'eleven', 'assistant', '2026–27', 'autumn')).toEqual([{ id: 'r3', name: '裁判3', count: 1 }]);
   });
 });
