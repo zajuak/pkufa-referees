@@ -251,6 +251,17 @@ describe('岗位参与次数统计', () => {
     expect(participationCounts(games, referees, 'five', 'second', '2026–27')).toEqual([
       { id: 'r6', name: '裁判6', count: 1 }, { id: 'r7', name: '裁判7', count: 1 },
     ]);
+    expect(participationCounts(games, referees, 'five', 'firstSecond', '2026–27')).toEqual([
+      { id: 'r5', name: '裁判5', count: 2 }, { id: 'r6', name: '裁判6', count: 1 }, { id: 'r7', name: '裁判7', count: 1 },
+    ]);
+  });
+
+  it('一裁二裁跨场互换合并累计，同场兼任或重复只计一次且不包含三裁', () => {
+    const five = (id: string, officials: Match['officials'], overrides: Partial<Match> = {}) => match({ id, channel: 'five', event: 'womens-pku-cup', competition: '女足北大杯', officials, ...overrides });
+    const games = [five('f1', [official('first', 5), official('second', 6)]), five('f2', [official('first', 6), official('second', 5)]), five('f3', [official('first', 7), official('second', 7), official('third', 5)]), five('cancelled', [official('first', 7)], { status: 'cancelled' }), five('future', [official('second', 7)], { status: 'scheduled', date: '2999-11-01' })];
+    expect(participationCounts(games, referees, 'five', 'firstSecond', '2026–27')).toEqual([
+      { id: 'r5', name: '裁判5', count: 2 }, { id: 'r6', name: '裁判6', count: 2 }, { id: 'r7', name: '裁判7', count: 1 },
+    ]);
   });
 
   it('同场续赛换裁各计一次，同一裁判重复记录不重复计数', () => {

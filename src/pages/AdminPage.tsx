@@ -97,7 +97,7 @@ function ParticipationManager() {
     <div className="participation-period"><div><h3>十一人制男足</h3><p>{season} · {semesterLabel(semester)}</p></div><div className="segmented" role="group" aria-label="男足统计学期">{(['autumn', 'spring'] as const).map((item) => <button key={item} aria-pressed={semester === item} className={semester === item ? 'active' : ''} onClick={() => setSemester(item)}>{semesterLabel(item)}</button>)}</div></div>
     {cards('eleven', [{ role: 'referee', label: '主裁判' }, { role: 'assistant', label: '助理裁判' }])}
     <div className="participation-period"><div><h3>五人制女足</h3><p>{season} · 全学年</p></div></div>
-    {cards('five', [{ role: 'first', label: '一裁' }, { role: 'second', label: '二裁' }])}
+    {cards('five', [{ role: 'firstSecond', label: '一裁 / 二裁' }])}
   </section>;
 }
 

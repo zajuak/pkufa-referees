@@ -203,13 +203,14 @@ export function formatDate(date: string, includeYear = false) {
 
 export const formatPoints = (value: number) => new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
 
-export type ParticipationRole = 'referee' | 'assistant' | 'additionalAssistant' | 'first' | 'second';
+export type ParticipationRole = 'referee' | 'assistant' | 'additionalAssistant' | 'first' | 'second' | 'firstSecond';
 const participationRoles: Record<ParticipationRole, Official['role'][]> = {
   referee: ['referee'],
   assistant: ['assistant1', 'assistant2'],
   additionalAssistant: ['additionalAssistant1', 'additionalAssistant2'],
   first: ['first'],
   second: ['second'],
+  firstSecond: ['first', 'second'],
 };
 
 export function participationCounts(matches: Match[], referees: Referee[], channel: Channel, role: ParticipationRole, season: string, semester?: Semester, now = new Date()) {
