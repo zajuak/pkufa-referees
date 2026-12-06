@@ -31,6 +31,8 @@ describe('按管理办法登记处罚',()=>{
   vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-06T04:00:00Z'));
   try{
    const d=seed();d.referees[0].channels.eleven!.baseLevel='E';const f=fixture(d);
+   const read = await f.call('GET','/api/level-period');expect(await read.json()).toEqual({current:{season:'2026–27',semester:'autumn'},next:{season:'2026–27',semester:'spring'}});expect(f.writes).toBe(0);
+   expect((await f.call('GET','/api/level-period',undefined,false)).status).toBe(401);
    const body={channel:'eleven',level:'A',season:'2026–27',semester:'spring'};
    expect((await f.call('PUT','/api/referees/r1/level',body)).status).toBe(200);
    const stats=f.data.referees[0].channels.eleven!;

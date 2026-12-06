@@ -295,6 +295,10 @@ function validateWageStandards(input) {
 }
 
 app.get('/api/data', (_req, res) => res.json(readableStore(store, auth)));
+app.get('/api/level-period', requireAdmin, (_req, res) => {
+  const current = currentLevelPeriod(store.meta.season);
+  res.json({ current, next: nextLevelPeriod(current) });
+});
 
 app.get('/api/standings-results', requireAdmin, async (_req, res, next) => {
   try {

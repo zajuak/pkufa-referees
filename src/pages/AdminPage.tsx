@@ -235,6 +235,10 @@ function RefereeManager() {
     const key = `${refereeId}-${itemChannel}`;
     setSavingLevel(key); setLevelMessage('');
     try {
+      // Do not submit semester data to an older backend during a staged rollout.
+      const periods = await api<{ current: LevelPeriod; next: LevelPeriod }>('/api/level-period').catch(() => null);
+      if (!periods) throw new Error('等级登记服务暂时不可用，请稍后重试。');
+      if (![levelPeriodKey(periods.current), levelPeriodKey(periods.next)].includes(levelPeriodKey(effectivePeriod))) throw new Error('学期已切换，请刷新页面后重新设置。');
       await api(`/api/referees/${refereeId}/level`, { method: 'PUT', body: JSON.stringify({ channel: itemChannel, level, season: effectivePeriod.season, semester: effectivePeriod.semester }) });
       await refresh();
       const referee = data!.referees.find((item) => item.id === refereeId);
