@@ -463,6 +463,19 @@ table { width: 100%; border-collapse: collapse; }
 .wage-standard-table tbody tr:last-child th, .wage-standard-table tbody tr:last-child td { border-bottom: 0; }
 .wage-standard-table input { width: 100%; min-width: 100px; padding: 8px 10px; text-align: center; }
 .wage-standards-admin > .adjustment-help { margin-top: 14px; }
+.event-wage-summary { max-width: 760px; margin: 16px 0 20px; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: #fcfaf9; }
+.event-wage-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.event-wage-heading small, .event-wage-heading p { color: var(--muted); font-size: 12px; }
+.event-wage-heading h3 { margin: 7px 0; font-size: 16px; }
+.event-wage-heading p { margin: 0; }
+.event-wage-heading > strong { color: var(--red); font-size: 32px; white-space: nowrap; }
+.event-wage-breakdown { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.event-wage-breakdown dt { margin-bottom: 7px; color: var(--muted); font-size: 14px; }
+.event-wage-breakdown dd { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.event-wage-preview { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
+.event-wage-preview strong { color: var(--green); font-size: 22px; }
+.event-wage-preview small { color: var(--muted); font-size: 12px; }
+@media(max-width:640px) { .event-wage-heading { align-items: flex-start; flex-direction: column; } .event-wage-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .rule-wage-managed-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .rule-chapter-tools { display: grid; grid-template-columns: minmax(220px, .7fr) 1.3fr; gap: 14px; margin-bottom: 16px; padding: 16px; border-radius: 10px; background: #f8f5f2; }
 .rule-chapter-tools label { display: flex; flex-direction: column; gap: 7px; color: var(--muted); font-size: 10px; }

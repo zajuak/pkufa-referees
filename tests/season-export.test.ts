@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSeasonWorkbook, elevenExportHeaders, fiveExportHeaders, eventExportHeaders, seasonExportRows } from '../src/domain/season-export';
 import type { DataStore, Match } from '../src/domain/types';
+import { eventWageSummary } from '../src/domain/event-wages';
 
 // @ts-ignore Node ESM 模块由服务端直接运行
 const { parseWorkbook } = await import('../server/xlsx.mjs');
@@ -37,11 +38,38 @@ const store: DataStore = {
 };
 
 describe('当前赛季积分工资表导出', () => {
+  it.each(['freshmen-cup', 'mens-pku-cup', 'womens-pku-cup'] as const)('%s 工资总额等于该赛事导出表各裁判工资之和', event => {
+    const d = structuredClone(store);
+    d.adjustments.push({ ...d.adjustments[1], id: 'void', wage: -999, voidedAt: '2026-11-02T00:00:00Z', voidReason: '已撤销' });
+    delete d.adjustments[1].event; d.adjustments[1].matchId = 'm1';
+    d.matches.push(match({ id: 'cancelled', status: 'cancelled', officials: [{ role: 'referee', refereeId: 'r1', name: '测试裁判' }] }), match({ id: 'future', date: '2999-11-01', status: 'scheduled', officials: [{ role: 'referee', refereeId: 'r1', name: '测试裁判' }] }));
+    const sheet = seasonExportRows(d, '2026–27', event).events[0];
+    const exported = sheet.rows.slice(1).reduce((sum, row) => sum + Number(row[sheet.rows[0].indexOf('工资')]), 0);
+    expect(eventWageSummary(d, event).total).toBe(exported);
+    if (event === 'freshmen-cup') expect(eventWageSummary(d, event)).toEqual({ baseWage: 125, bonusWage: 0, rewardWage: 10, deductedWage: 30, total: 105 });
+  });
+
+  it('单价草稿实时重算赛事金额，不修改已保存标准、其他赛事或历史工资', () => {
+    const d = structuredClone(store), before = structuredClone(d);
+    const draft = { 'freshmen-cup': { A: [150, 70, 45] } };
+    expect(eventWageSummary(d, 'freshmen-cup', '2026–27', draft).total).toBe(130);
+    expect(eventWageSummary(d, 'freshmen-cup').total).toBe(105);
+    expect(eventWageSummary(d, 'mens-pku-cup', '2026–27', draft)).toEqual(eventWageSummary(d, 'mens-pku-cup'));
+    expect(eventWageSummary(d, 'womens-pku-cup', '2025–26').total).toBe(0);
+    expect(d).toEqual(before);
+  });
   it('整学年工资表合计秋春各自等级的工资，春季升级不追改秋季', () => {
     const d=structuredClone(store);d.adjustments=[];d.referees[0].channels.eleven!.baseLevel='E';d.referees[0].channels.eleven!.semesterLevelOverrides={'2026–27:spring':'A'};
     d.matches=[match({officials:[{role:'referee',refereeId:'r1',name:'测试裁判'}]}),match({id:'spring',date:'2027-03-06',officials:[{role:'referee',refereeId:'r1',name:'测试裁判'}]})];
     const sheet=parseWorkbook(createSeasonWorkbook(d,'2026–27','freshmen-cup')).getWorksheet('新生杯');
     expect(sheet.getRow(2).getCell(eventExportHeaders['freshmen-cup'].indexOf('工资')+1).value).toBe('215');
+    expect(eventWageSummary(d, 'freshmen-cup').total).toBe(215);
+  });
+  it('赛事汇总包含跨学期续赛的独立比例和实际补贴，空赛事返回零', () => {
+    const d = structuredClone(store);d.adjustments=[];d.referees[0].channels.eleven!.baseLevel='E';d.referees[0].channels.eleven!.semesterLevelOverrides={'2026–27:spring':'A'};
+    d.matches=[match({date:'2027-01-30',officials:[{role:'referee',refereeId:'r1',name:'测试裁判',fraction:0.5,allocationPercent:80,actualBonus:3},{role:'referee',refereeId:'r1',name:'测试裁判',fraction:0.5,allocationPercent:70,actualBonus:5,dutyDate:'2027-02-06',dutyTime:'12:00-14:00'}]})];
+    expect(eventWageSummary(d,'freshmen-cup')).toEqual({baseWage:159.5,bonusWage:8,rewardWage:0,deductedWage:0,total:167.5});
+    expect(eventWageSummary(d,'mens-pku-cup')).toEqual({baseWage:0,bonusWage:0,rewardWage:0,deductedWage:0,total:0});
   });
   it.each([['freshmen-cup', 'eleven', 'referee', 'E', 125], ['womens-pku-cup', 'five', 'first', 'C', 60]] as const)('导出 %s 使用本季人工等级，不提前套用下季升级', (event, channel, role, initial, wage) => {
     const d = structuredClone(store); d.adjustments = [];

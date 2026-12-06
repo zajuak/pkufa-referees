@@ -1,9 +1,10 @@
 import { formatPoints } from '../domain/calculations';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, CalendarPlus, CheckCircle2, Download, KeyRound, ListOrdered, LogOut, Plus, RotateCcw, Save, Settings2, ShieldCheck, Trash2, Trophy, UserPlus, UsersRound, WalletCards } from 'lucide-react';
 import { api, useData } from '../hooks/useData';
-import { availableSeasons, channelName, CURRENT_SEASON, defaultWageStandards, effectiveMatchStatus, formatDate, getChannelSummary, getUpgradeRecommendation, participationCounts, type ParticipationRole } from '../domain/calculations';
+import { availableSeasons, channelName, CURRENT_SEASON, defaultWageStandards, effectiveMatchStatus, formatDate, formatMoney, getChannelSummary, getUpgradeRecommendation, participationCounts, type ParticipationRole } from '../domain/calculations';
+import { eventWageSummary } from '../domain/event-wages';
 import { competitionEvents, eventName, getMatchEvent } from '../domain/competitions';
 import type { Channel, CompetitionEvent, Level, Match, RuleBlock, RulesData, WageStandards } from '../domain/types';
 import { ChannelBadge, PageHeader, StatusBadge } from '../components/ui';
@@ -142,6 +143,10 @@ function WageManager() {
   const [saving, setSaving] = useState(false);
   const levels = selected === 'womens-pku-cup' ? (['A', 'B', 'C'] as const) : (['A', 'B', 'C', 'D', 'E'] as const);
   const roles = selected === 'womens-pku-cup' ? ['第一 / 第二裁判员', '第三裁判员'] : ['主裁判', '助理裁判员', '第四官员'];
+  const currentWage = useMemo(() => eventWageSummary(data!, selected), [data, selected]);
+  const savedRates = data!.wageStandards?.[selected] || defaultWageStandards[selected];
+  const hasDraftChanges = JSON.stringify(draft[selected]) !== JSON.stringify(savedRates);
+  const previewWage = useMemo(() => hasDraftChanges ? eventWageSummary(data!, selected, data!.meta.season, draft) : currentWage, [data, selected, draft, hasDraftChanges, currentWage]);
   const updateRate = (level: Level, roleIndex: number, value: number) => setDraft((current) => ({
     ...current,
     [selected]: { ...current[selected], [level]: (current[selected]?.[level] || []).map((rate, index) => index === roleIndex ? value : rate) },
@@ -160,6 +165,11 @@ function WageManager() {
     <section className="admin-section wage-standards-admin">
       <div className="admin-section-heading"><div><h2>赛事工资标准</h2><p>按赛事统一设置各等级、各岗位的单场基础工资，保存后自动重算当前赛季工资。</p></div><div className="admin-heading-actions"><button className="button secondary" onClick={() => void restore()}><RotateCcw size={16} />恢复初始标准</button><button className="button primary" disabled={saving} onClick={() => void save()}><Save size={16} />保存工资标准</button></div></div>
       <label className="wage-event-select">赛事<select aria-label="工资标准赛事" value={selected} onChange={(event) => setSelected(event.target.value as CompetitionEvent)}><option value="freshmen-cup">男足新生杯 · 秋季学期</option><option value="mens-pku-cup">男足北大杯 · 春季学期</option><option value="womens-pku-cup">女足北大杯 · 全学年</option></select></label>
+      <section className="event-wage-summary" aria-label="当前赛事工资汇总">
+        <div className="event-wage-heading"><div><small>{data!.meta.season} · {eventName(selected)}</small><h3>当前赛事工资总额</h3><p>仅计已完成执裁，包含补贴与有效奖惩。</p></div><strong aria-label="当前赛事工资总额">{formatMoney(currentWage.total)}</strong></div>
+        <dl className="event-wage-breakdown"><div><dt>基础工资</dt><dd>{formatMoney(currentWage.baseWage)}</dd></div><div><dt>比赛补贴</dt><dd>{formatMoney(currentWage.bonusWage)}</dd></div><div><dt>奖励调整</dt><dd>+{formatMoney(currentWage.rewardWage)}</dd></div><div><dt>处罚扣除</dt><dd>−{formatMoney(currentWage.deductedWage)}</dd></div></dl>
+        {hasDraftChanges && <div className="event-wage-preview" role="status"><span>按未保存单价预览</span><strong aria-label="未保存单价工资预览">{formatMoney(previewWage.total)}</strong><small>保存后生效</small></div>}
+      </section>
       <div className="wage-standard-table-wrap"><table className="wage-standard-table"><thead><tr><th>等级</th>{roles.map((role) => <th key={role}>{role}（元 / 场）</th>)}</tr></thead><tbody>{levels.map((level) => <tr key={level}><th><b className={`level level-${level}`}>{level} 级</b></th>{roles.map((role, roleIndex) => <td key={role}><input aria-label={`${eventName(selected)} ${level}级 ${role}工资`} type="number" min="0" step="0.5" required value={draft[selected]?.[level]?.[roleIndex] ?? 0} onChange={(event) => updateRate(level, roleIndex, Number(event.target.value))} /></td>)}</tr>)}</tbody></table></div>
       <p className="adjustment-help">2025–26 已审核历史工资不受新标准影响。</p>
       {message && <p className="form-message">{message}</p>}
