@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { CURRENT_SEASON, getChannelSummary, getSeasonPoints, getSeasonWage, isKnockoutStage, effectiveMatchStatus } from './calculations';
 import { getMatchEvent } from './competitions';
 import { officialDuty, officialFraction } from './workload.ts';
-import { levelForSeason } from './levels.ts';
+import { currentLevelPeriod, levelForSemester } from './levels.ts';
 import type { Channel, CompetitionEvent, DataStore, Referee } from './types';
 
 type Cell = string | number;
@@ -21,7 +21,7 @@ function exportContext(referee: Referee, channel: Channel, season: string, data:
   const { matches, adjustments, wageStandards } = data;
   return {
     stats: referee.channels[channel]!,
-    summary: { ...getChannelSummary(referee, channel, matches, adjustments, wageStandards)!, level: levelForSeason(referee.channels[channel]!, season) },
+    summary: { ...getChannelSummary(referee, channel, matches, adjustments, wageStandards)!, level: levelForSemester(referee.channels[channel]!, currentLevelPeriod(season)) },
     points: getSeasonPoints(referee, channel, season, matches, adjustments, wageStandards)!,
     wage: getSeasonWage(referee, channel, season, matches, adjustments, wageStandards)!,
   };

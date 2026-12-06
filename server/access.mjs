@@ -6,7 +6,7 @@ export function readableStore(store, auth) {
   const financialQueries = auth.publicQueries || role === 'referee';
   const referees = financialQueries ? store.referees.filter((r) => auth.publicQueries || r.id === auth.refereeId).map((r) => ({
     id: r.id, name: r.name, avoidanceColleges: r.avoidanceColleges || [],
-    channels: Object.fromEntries(Object.entries(r.channels).map(([channel, stats]) => [channel, Object.fromEntries(['basePoints', 'baseLevel', 'levelOverride', 'levelOverrides', 'previousWage', 'historical'].filter((key) => stats[key] !== undefined).map((key) => [key, stats[key]]))])),
+    channels: Object.fromEntries(Object.entries(r.channels).map(([channel, stats]) => [channel, Object.fromEntries(['basePoints', 'baseLevel', 'levelOverride', 'levelOverrides', 'semesterLevelOverrides', 'previousWage', 'historical'].filter((key) => stats[key] !== undefined).map((key) => [key, stats[key]]))])),
   })) : [];
   return {
     version: store.version, revision: store.revision || 0, updatedAt: store.updatedAt,

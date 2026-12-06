@@ -37,6 +37,12 @@ const store: DataStore = {
 };
 
 describe('当前赛季积分工资表导出', () => {
+  it('整学年工资表合计秋春各自等级的工资，春季升级不追改秋季', () => {
+    const d=structuredClone(store);d.adjustments=[];d.referees[0].channels.eleven!.baseLevel='E';d.referees[0].channels.eleven!.semesterLevelOverrides={'2026–27:spring':'A'};
+    d.matches=[match({officials:[{role:'referee',refereeId:'r1',name:'测试裁判'}]}),match({id:'spring',date:'2027-03-06',officials:[{role:'referee',refereeId:'r1',name:'测试裁判'}]})];
+    const sheet=parseWorkbook(createSeasonWorkbook(d,'2026–27','freshmen-cup')).getWorksheet('新生杯');
+    expect(sheet.getRow(2).getCell(eventExportHeaders['freshmen-cup'].indexOf('工资')+1).value).toBe('215');
+  });
   it.each([['freshmen-cup', 'eleven', 'referee', 'E', 125], ['womens-pku-cup', 'five', 'first', 'C', 60]] as const)('导出 %s 使用本季人工等级，不提前套用下季升级', (event, channel, role, initial, wage) => {
     const d = structuredClone(store); d.adjustments = [];
     d.referees[0].channels[channel]!.baseLevel = initial;

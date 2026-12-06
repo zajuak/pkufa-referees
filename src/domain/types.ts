@@ -21,6 +21,8 @@ export interface ChannelStats {
   levelOverride?: Level;
   /** Approved levels keyed by their first effective academic season. */
   levelOverrides?: Record<string, Level>;
+  /** Approved levels effective from an academic semester, e.g. 2026–27:spring. */
+  semesterLevelOverrides?: Record<string, Level>;
   previousWage: number;
   historical: HistoricalStats;
   source?: { file: string; row: number };

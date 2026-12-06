@@ -7,7 +7,7 @@ import { penaltyRules } from '../src/domain/penalty-rules';
 import { penaltyEligibilityIssues } from '../src/domain/penalty-eligibility';
 import { assignmentIssues, matchInterval } from '../src/domain/scheduling';
 import { seasonExportRows } from '../src/domain/season-export';
-import { levelForSeason } from '../src/domain/levels';
+import { levelForSeason, levelForSemester } from '../src/domain/levels';
 // @ts-expect-error Shared server API.
 import { handleApi } from '../server/api.mjs';
 // @ts-expect-error Snapshot schema.
@@ -27,6 +27,35 @@ function fixture(initial=seed()){
  return {call,get data(){return data;},get writes(){return writes;}};
 }
 describe('按管理办法登记处罚',()=>{
+ it('秋季审核升春季等级，公开档案与备份保留学期，本学期工资不变',async()=>{
+  vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-06T04:00:00Z'));
+  try{
+   const d=seed();d.referees[0].channels.eleven!.baseLevel='E';const f=fixture(d);
+   const body={channel:'eleven',level:'A',season:'2026–27',semester:'spring'};
+   expect((await f.call('PUT','/api/referees/r1/level',body)).status).toBe(200);
+   const stats=f.data.referees[0].channels.eleven!;
+   expect(levelForSemester(stats,{season,semester:'autumn'})).toBe('E');expect(levelForSemester(stats,{season,semester:'spring'})).toBe('A');
+   expect(quotePenalty(f.data,input('technical',{wagePercent:20})).penalty.basis.totalWage).toBe(110);
+   expect(readableStore(f.data,{publicQueries:true}).referees[0].channels.eleven.semesterLevelOverrides).toEqual({'2026–27:spring':'A'});
+   expect(validateSnapshot(f.data)).toBeTruthy();
+   for(const bad of [{season:'2027–28',semester:'autumn'},{season:'2026–27',semester:'winter'},{season:'2026–27',semester:null}])expect((await f.call('PUT','/api/referees/r1/level',{...body,...bad})).status).toBe(400);
+   for(const invalid of [{'2026–27:winter':'A'},{'2026–29:spring':'A'},{'2026–27:spring':'Z'},[],null]){const x=structuredClone(f.data);x.referees[0].channels.eleven!.semesterLevelOverrides=invalid as never;expect(()=>validateSnapshot(x)).toThrow();}
+  }finally{vi.useRealTimers();}
+ });
+ it('春季修正只作用春季，春季末可预设下一学年秋季，不允许回改已过学期',async()=>{
+  vi.useFakeTimers();vi.setSystemTime(new Date('2027-03-06T04:00:00Z'));
+  try{
+   const d=seed();d.referees[0].channels.eleven!.baseLevel='E';d.matches[1].date='2027-03-01';const f=fixture(d);
+   expect((await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'B',season,semester:'spring'})).status).toBe(200);
+   expect(quotePenalty(f.data,input('technical',{wagePercent:20,effectiveDate:'2027-03-02'})).penalty.basis.totalWage).toBe(140);
+   expect((await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'A',season:'2027–28',semester:'autumn'})).status).toBe(200);
+   expect(getChannelSummary(f.data.referees[0],'eleven',f.data.matches,[])!.level).toBe('B');
+   expect((await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'A',season,semester:'autumn'})).status).toBe(400);
+   expect((await f.call('PUT','/api/referees/r1/level',{channel:'five',level:'E',season:'2027–28',semester:'autumn'})).status).toBe(400);
+   await f.call('PUT','/api/referees/r1/level',{channel:'eleven',level:'',season:'2027–28',semester:'autumn'});
+   expect(levelForSemester(f.data.referees[0].channels.eleven!,{season:'2027–28',semester:'autumn'})).toBe('B');
+  }finally{vi.useRealTimers();}
+ });
  it('人工调整当季等级同时修正整季工资与新处罚基数，已登记处罚保持冻结',async()=>{
   const d=seed();d.referees[0].channels.eleven!.baseLevel='E';
   const f=fixture(d);await f.call('POST','/api/penalties',input('technical',{wagePercent:20}));

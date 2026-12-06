@@ -11,7 +11,7 @@ import { additionalAssistantRoles, assignmentIssues, matchInterval } from '../sr
 import { applyAdvancement } from '../src/domain/avoidance.ts';
 import { previewStandingsResults } from '../src/domain/standings-import.ts';
 import { getMatchEvent } from '../src/domain/competitions.ts';
-import { nextLevelSeason } from '../src/domain/levels.ts';
+import { currentLevelPeriod, levelPeriodKey, nextLevelPeriod, nextLevelSeason } from '../src/domain/levels.ts';
 import { interruptionIssues, interruptionSettings, workloadIssues } from '../src/domain/workload.ts';
 import { normalizeTeamName, teamColor } from '../src/domain/teams.ts';
 import { Router } from './router.mjs';
@@ -528,14 +528,25 @@ app.put('/api/referees/:id/level', requireAdmin, async (req, res, next) => {
     const level = text(req.body?.level, 1).toUpperCase();
     if (level && !(channel === 'five' ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D', 'E']).includes(level)) throw new Error('请选择有效裁判等级');
     const season = req.body?.season === undefined ? store.meta.season : req.body.season;
-    if (![store.meta.season, nextLevelSeason(store.meta.season)].includes(season)) throw new Error('等级仅可设为本赛季或下赛季生效');
     const stats = referee.channels[channel];
-    stats.levelOverrides ||= {};
-    if (level) stats.levelOverrides[season] = level;
-    else delete stats.levelOverrides[season];
-    if (season === '2026–27') {
-      if (level) stats.levelOverride = level;
-      else delete stats.levelOverride;
+    if (req.body?.semester !== undefined) {
+      const current = currentLevelPeriod(store.meta.season), next = nextLevelPeriod(current);
+      const period = { season, semester: req.body.semester };
+      const key = levelPeriodKey(period);
+      if (![levelPeriodKey(current), levelPeriodKey(next)].includes(key)) throw new Error('等级仅可设为本学期或下学期生效');
+      stats.semesterLevelOverrides ||= {};
+      if (level) stats.semesterLevelOverrides[key] = level;
+      else delete stats.semesterLevelOverrides[key];
+    } else {
+      // Retain old clients and existing annual approvals without moving their dates.
+      if (![store.meta.season, nextLevelSeason(store.meta.season)].includes(season)) throw new Error('等级仅可设为本赛季或下赛季生效');
+      stats.levelOverrides ||= {};
+      if (level) stats.levelOverrides[season] = level;
+      else delete stats.levelOverrides[season];
+      if (season === '2026–27') {
+        if (level) stats.levelOverride = level;
+        else delete stats.levelOverride;
+      }
     }
     await persist();
     res.json(referee);

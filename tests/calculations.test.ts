@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { availableSeasons, calculateOfficial, displayLevel, effectiveMatchStatus, getChannelSummary, getCompetitionSummaries, getSeasonPoints, getSeasonWage, getUpgradeRecommendation, HISTORY_SEASON, participationCounts } from '../src/domain/calculations';
 import type { Match, Referee } from '../src/domain/types';
 import { matchStageLabel, stageFor } from '../src/domain/stages';
-import { levelForSeason } from '../src/domain/levels';
+import { currentLevelPeriod, levelForSeason, levelForSemester, nextLevelPeriod } from '../src/domain/levels';
 
 function match(overrides: Partial<Match> = {}): Match {
   return {
@@ -18,6 +18,40 @@ const referee: Referee = {
 };
 
 describe('工资和积分规则', () => {
+  it('升级周期从秋季到同学年春季，再到下一学年秋季，北京时间换学期', () => {
+    expect(nextLevelPeriod({ season: '2026–27', semester: 'autumn' })).toEqual({ season: '2026–27', semester: 'spring' });
+    expect(nextLevelPeriod({ season: '2026–27', semester: 'spring' })).toEqual({ season: '2027–28', semester: 'autumn' });
+    expect(currentLevelPeriod('2026–27', new Date('2027-01-31T15:59:00Z')).semester).toBe('autumn');
+    expect(currentLevelPeriod('2026–27', new Date('2027-01-31T16:00:00Z')).semester).toBe('spring');
+    expect(currentLevelPeriod('2027–28', new Date('2027-06-30T16:00:00Z')).semester).toBe('autumn');
+  });
+
+  it('兼容旧学年等级，同一生效学期以新登记优先，后续持续沿用', () => {
+    const stats = { ...referee.channels.eleven!, levelOverride: 'D' as const, levelOverrides: { '2027–28': 'B' as const }, semesterLevelOverrides: { '2026–27:spring': 'C' as const, '2027–28:autumn': 'A' as const } };
+    for (const [season, semester, expected] of [['2025–26', 'spring', 'E'], ['2026–27', 'autumn', 'D'], ['2026–27', 'spring', 'C'], ['2027–28', 'autumn', 'A'], ['2028–29', 'spring', 'A']] as const) expect(levelForSemester(stats, { season, semester })).toBe(expected);
+  });
+
+  it.each([['eleven', 'referee', 90, 125], ['five', 'first', 40, 60]] as const)('%s 学期升级只改春季收入，不追改秋季和已审核历史工资', (channel, role, autumnWage, springWage) => {
+    const r = structuredClone(referee);r.channels[channel]!.semesterLevelOverrides = { '2026–27:spring': 'A' };
+    const game = match({ channel, event: channel === 'eleven' ? 'freshmen-cup' : 'womens-pku-cup', competition: channel === 'eleven' ? '新生杯' : '女足北大杯', officials: [{ role, refereeId: r.id, name: r.name }] });
+    const spring = { ...game, id: 'spring', date: '2027-03-06' };
+    const wages = getSeasonWage(r, channel, '2026–27', [game, spring], [])!;
+    expect(wages.contributions.map(c => c.baseWage)).toEqual([autumnWage, springWage]);
+    expect(wages.total).toBe(autumnWage + springWage);
+    expect(getSeasonWage(r, channel, HISTORY_SEASON, [], [])!.total).toBe(referee.channels[channel]!.previousWage);
+    expect(getSeasonPoints(r, channel, '2026–27', [game, spring], [])).toEqual(getSeasonPoints(referee, channel, '2026–27', [game, spring], []));
+  });
+
+  it('跨学期换裁各按实际执裁学期等级与分配比例核算', () => {
+    const r = structuredClone(referee); r.channels.eleven!.semesterLevelOverrides = { '2026–27:spring': 'A' };
+    const game = match({ date: '2027-01-30', officials: [
+      { role: 'referee', refereeId: r.id, name: r.name, fraction: 0.5, allocationPercent: 80, actualBonus: 3 },
+      { role: 'referee', refereeId: r.id, name: r.name, fraction: 0.5, allocationPercent: 70, actualBonus: 5, dutyDate: '2027-02-06', dutyTime: '12:00-14:00' },
+    ] });
+    const wages = getSeasonWage(r, 'eleven', '2026–27', [game], [])!;
+    expect(wages.contributions.map(c => c.baseWage)).toEqual([72, 87.5]);
+    expect(wages.total).toBe(167.5);
+  });
   it.each([
     ['eleven', 'referee', 125], ['eleven', 'assistant1', 70], ['eleven', 'fourth', 45],
     ['five', 'first', 60], ['five', 'third', 30],

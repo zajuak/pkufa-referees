@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Award, CalendarClock, ClipboardCheck, TrendingUp, WalletCards } from 'lucide-react';
 import { useData } from '../hooks/useData';
 import { availableSeasons, channelName, CURRENT_SEASON, formatDate, formatMoney, getChannelSummary, getCompetitionSummaries, getRefereeMatches, getSeasonWage, getUpgradeRecommendation, HISTORY_SEASON, nextLevelTarget, officialBonusDescription, roleName } from '../domain/calculations';
-import { levelForSeason, nextLevelSeason } from '../domain/levels';
+import { currentLevelPeriod, levelForSemester, levelPeriodKey, levelPeriodLabel, nextLevelPeriod } from '../domain/levels';
 import { officialFraction } from '../domain/workload';
 import { eventName, eventsForChannel } from '../domain/competitions';
 import type { Channel, CompetitionEvent } from '../domain/types';
@@ -31,6 +31,8 @@ export default function RefereeDetailPage() {
   const unassignedAdjustments = wage.adjustments.filter((item) => !item.event);
   const target = nextLevelTarget(activeChannel, summary.level);
   const upgradeRecommendation = getUpgradeRecommendation(activeChannel, summary.level, summary.points);
+  const nextPeriod = nextLevelPeriod(currentLevelPeriod(CURRENT_SEASON));
+  const hasNextLevel = summary.stats.semesterLevelOverrides?.[levelPeriodKey(nextPeriod)] || (nextPeriod.semester === 'autumn' && summary.stats.levelOverrides?.[nextPeriod.season]);
   const upcoming = getRefereeMatches(referee.id, data!.matches, 'scheduled').filter((match) => match.channel === activeChannel);
 
   return (
@@ -65,7 +67,7 @@ export default function RefereeDetailPage() {
           <div className="panel-heading"><div><TrendingUp size={20} /><h2>积分与等级</h2></div><span>规则 2026 秋</span></div>
           <div className="level-display"><span className={`level-seal level-${summary.level}`}>{summary.level}</span><div><strong>{channelName(activeChannel)}裁判员</strong><p>{upgradeRecommendation?.kind === 'ready' ? `已达到 ${upgradeRecommendation.level} 级积分条件，由管理员在赛前审核` : target ? `距下一等级还需 ${formatPoints(target - summary.points)} 分` : '已达到当前渠道最高等级'}</p></div></div>
           {target && <div className="progress-track"><span style={{ width: `${Math.min(100, summary.points / target * 100)}%` }} /></div>}
-          {summary.stats.levelOverrides?.[nextLevelSeason(CURRENT_SEASON)] && <p>下赛季（{nextLevelSeason(CURRENT_SEASON)}）生效等级：{levelForSeason(summary.stats, nextLevelSeason(CURRENT_SEASON))} 级</p>}
+          {hasNextLevel && <p>下学期（{levelPeriodLabel(nextPeriod)}）生效等级：{levelForSemester(summary.stats, nextPeriod)} 级</p>}
           <div className="mini-breakdown"><span>历史基础积分 <strong>{formatPoints(summary.stats.basePoints)}</strong></span><span>新增执裁积分 <strong>+{formatPoints(summary.matchPoints)}</strong></span><span>奖惩积分 <strong>{summary.adjustmentPoints >= 0 ? '+' : ''}{formatPoints(summary.adjustmentPoints)}</strong></span></div>
         </div>
         <div className="panel wage-panel">
